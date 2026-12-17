@@ -14,7 +14,6 @@ const state = {
   garage: {},
   sound: true,
   manual: false,
-  follow: true,
   zoom: 1,
   quality: true,
   bests: {},
@@ -237,8 +236,7 @@ function settings() {
     'Settings',
     paper(
       'Driver setup',
-      option('Camera', 'follow', 'Follow car', 'North up') +
-        option('Gearbox', 'manual', 'Manual', 'Automatic') +
+      option('Gearbox', 'manual', 'Manual', 'Automatic') +
         option('Graphics', 'quality', 'Fine pencil', 'Performance') +
         row('Camera distance', btn('zoom', ['Close', 'Normal', 'Far'][state.zoom], 'btn')) +
         row('Sound', btn('sound', state.sound ? 'On' : 'Off', 'btn')) +

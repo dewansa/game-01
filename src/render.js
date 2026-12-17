@@ -1,4 +1,4 @@
-import { level, map, courses, clamp, wrap } from './world.js'
+import { level, map, courses, clamp } from './world.js'
 import { cars } from './cars.js'
 import { canvas, car, ink } from './art.js'
 const road = document.querySelector('#road'),
@@ -8,7 +8,6 @@ const [W, H] = level.bounds,
 let w,
   h,
   scale,
-  angle = 0,
   cx,
   cy,
   z,
@@ -219,7 +218,6 @@ function minimap(g, touch) {
     c.save()
     dot(0, 0, d * 0.47, null, ink, 1)
     c.clip()
-    c.rotate(angle)
     c.drawImage(backing, -p.x * s, -p.y * s, W * s, H * s)
     if (g.race)
       line(
@@ -235,7 +233,7 @@ function minimap(g, touch) {
       })
     pointer(0, 0, p.a, 10)
     c.restore()
-    label('N', Math.sin(angle) * d * 0.43, -Math.cos(angle) * d * 0.43, 14, ink, 'Block', 3)
+    label('N', 0, -d * 0.43, 14, ink, 'Block', 3)
   })
 }
 export function resetCamera() {
@@ -246,40 +244,32 @@ export function drawGame(g, state, dt, touch) {
   if (innerWidth !== w || innerHeight !== h) resize(state.quality)
   c.setTransform(scale, 0, 0, scale, 0, 0)
   c.lineCap = c.lineJoin = 'round'
-  const look = clamp(p.speed * 0.43, 0, 19),
-    a = state.follow ? -pi / 2 - p.a : 0
+  // Keep north up. Lead the motion, so a spinning car cannot swing the view.
+  const lookSeconds = Math.min(0.43, 19 / Math.max(p.speed, 1))
   let track = Math.min(1, dt * 7)
   let target =
     (Math.max(w / 156, h / 105, Math.min(w, h) / 45) * (1.25 - state.zoom * 0.2)) /
     (1 + Math.min(0.61, p.speed * 0.016))
-  let X = p.x + Math.cos(p.a) * look,
-    Y = p.y + Math.sin(p.a) * look
+  let X = p.x + p.vx * lookSeconds,
+    Y = p.y + p.vy * lookSeconds
   if (cx == null) {
     cx = X
     cy = Y
     z = target
-    angle = a
   }
   cx += (X - cx) * track
   cy += (Y - cy) * track
-  angle += wrap(a - angle) * track
   z += (target - z) * track
   const shake = p.hit > 0 ? p.hit * 10 : 0
   panX = w * 0.5 + shake * Math.sin(time * 115)
   panY = h * (touch && w < h ? 0.49 : 0.5) + shake * Math.cos(time * 72)
   function project(x, y) {
-    const dx = (x - cx) * z,
-      dy = (y - cy) * z
-    return [
-      panX + dx * Math.cos(angle) - dy * Math.sin(angle),
-      panY + dx * Math.sin(angle) + dy * Math.cos(angle),
-    ]
+    return [panX + (x - cx) * z, panY + (y - cy) * z]
   }
   c.fillStyle = '#eee7d6'
   c.fillRect(0, 0, w, h)
   c.save()
   c.translate(panX, panY)
-  c.rotate(angle)
   c.scale(z, z)
   c.translate(-cx, -cy)
   c.drawImage(map, 0, 0, W, H)
@@ -400,10 +390,16 @@ export function drawGame(g, state, dt, touch) {
   }
   c.restore()
   if (!race) {
+    const [px, py] = project(p.x, p.y)
     for (let e of courses) {
       let [x, y] = project(...e.pts[0])
       if (x < -50 || x > w + 50 || y < -50 || y > h + 55) continue
-      badge(e, x, y - 34 + Math.sin(time * 3) * 3, 17)
+      const badgeY = y - 34 + Math.sin(time * 3) * 3
+      // Fade the floating marker before it crosses the car. Keep the road ring visible.
+      const clearance = Math.hypot(x - px, badgeY - py) - p.spec.length * z * 0.55 - 18
+      c.globalAlpha = clamp(clearance / 20, 0, 1)
+      badge(e, x, badgeY, 17)
+      c.globalAlpha = 1
     }
   } else if (goal) {
     let [x, y] = project(goal.x, goal.y),

@@ -25,7 +25,7 @@ Choose **Play → Open free**. The Bronze container gives one white GTI, BRZ or 
 | Pause / return | Esc or Tab during driving | Pause button |
 | Reset / restart | R | Pause menu |
 
-The camera follows the car by default. Change it to North up in Settings for a fixed map orientation. Performance mode lowers the rendering resolution and skips tire smoke. For a controlled drift, enter a turn above 25 km/h, tap the handbrake and steer into the slide. On a drift route, pass every gate and meet the score before the timer expires. At a drift spot, stay inside the dotted ring. A translucent car in a time trial replays your personal best.
+The road view and minimap stay north up. The camera pans with your movement while the car turns. Performance mode lowers the rendering resolution and skips tire smoke. For a controlled drift, enter a turn above 25 km/h, tap the handbrake and steer into the slide. On a drift route, pass every gate and meet the score before the timer expires. At a drift spot, stay inside the dotted ring. A translucent car in a time trial replays your personal best.
 
 ## Add a hand-drawn area
 
