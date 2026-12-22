@@ -75,7 +75,11 @@ export const lanes = level.traffic.map(route)
 export const roads = level.roads.map(([pts, w, type]) => ({ ...route(pts), w, type }))
 export const solids = [],
   trees = []
-let terrain
+let terrain, roadIds
+export function roadAt(x, y) {
+  if (x < 0 || y < 0 || x >= W || y >= H) return
+  return level.roadNames[roadIds[Math.floor(y * 2) * W * 2 + Math.floor(x * 2)] - 1]
+}
 export function surface(x, y) {
   if (x < 3 || x >= W - 3 || y < 3 || y > H - 3 || y > shore(x)) return 3
   return terrain[Math.floor(y * 2) * W * 2 + Math.floor(x * 2)]
@@ -119,11 +123,11 @@ export function makeWorld(quality) {
     pattern.setTransform(new DOMMatrix().scale(1 / scale))
     return pattern
   }
-  const lawn = texture('#d7dda8', '#70944431'),
-    road = texture('#c4c3c4', '#52566a15', 0.13),
-    brick = texture('#eac0a5', '#b75d4738', 0.03),
-    water = texture('#a6c8e3', '#345eaf50', 0.01),
-    dirt = texture('#dcc0a2', '#a9683f33', 0.12),
+  const lawn = texture('#e4e3c9', '#73915521'),
+    road = texture('#c8c4bf', '#52566a10', 0.13, 0.72),
+    brick = texture('#e1b7a7', '#ad584731', 0.03),
+    water = texture('#b0c2de', '#345eaf46', 0.01),
+    dirt = texture('#dbbfaa', '#a9683f33', 0.12),
     paving = texture('#ebe3d6', '#8675661a'),
     greens = [texture('#91ac68', '#35582c46'), texture('#adc771', '#3c65294c')],
     tiles = [
@@ -168,7 +172,7 @@ export function makeWorld(quality) {
   }
   rect(0, 0, W, H, lawn, 0)
   for (let [x, y, w, h, k] of level.plazas) {
-    rect(x, y, w, h, k === 'brick' ? brick : k === 'city' ? paving : road, 0.18)
+    rect(x, y, w, h, k === 'brick' ? brick : k === 'city' || k === 'stone' ? paving : road, 0.18)
     pave(x, y, w, h)
   }
   const waves = new Path2D()
@@ -189,18 +193,24 @@ export function makeWorld(quality) {
     for (let { x, y } of pts) p.lineTo(x, y)
     return p
   }
-  for (let item of roads) {
+  for (const [index, item] of roads.entries()) {
     let { samples, w, type } = item,
       p = (item.path = strokePath(samples))
-    if (type !== 'dirt' && type !== 'pit') line(p, w + 2.8, paving)
-    line(p, w + 0.5, edge)
-    line(p, w, type === 'dirt' ? '#020000' : '#010000', [], mask)
+    if (!type) line(p, w + 2.8, paving)
+    if (type !== 'brick') line(p, w + 0.5, edge)
+    // Red stores grip, green identifies the topmost road at junctions.
+    line(p, w, 'rgb(' + (type === 'dirt' ? 2 : 1) + ',' + (index + 1) + ',0)', [], mask)
   }
-  for (let { path, w, type } of roads) line(path, w, type === 'dirt' ? dirt : road)
+  for (let { path, w, type } of roads)
+    line(path, w, type === 'dirt' ? dirt : type === 'brick' ? brick : road)
   for (let { path, type, w, samples, at: get, length } of roads) {
     if (type === 'pit') {
-      line(path, w, '#4c48425e', [0.2, 3.4])
+      line(path, w, '#4c48425e')
       line(path, 0.16, edge)
+      for (let i = 1; i < 3; i++) {
+        const s = (length * i) / 3
+        line(strokePath([get(s, -w / 2), get(s, w / 2)]), 0.18, edge)
+      }
       continue
     }
     if (type === 'circuit') {
@@ -211,7 +221,7 @@ export function makeWorld(quality) {
         line(strokePath([get(s, side), get(s + 2, side)]), 1.04, s % 4 ? '#e05643' : '#fff7ea')
       }
     }
-    if (w > 12) {
+    if (w > 12 && type !== 'brick') {
       line(path, 0.42, '#fff2d1')
       line(path, 0.29, type === 'circuit' ? '#ffd157' : '#e69a2d')
     }
@@ -229,59 +239,47 @@ export function makeWorld(quality) {
   }
   const [lotX, lotY, count, spacing, depth] = level.parking
   for (let i = 0; i < count; i++) rect(lotX + i * spacing, lotY, 0.22, depth, edge, 0)
-  for (let [x, y, w, h] of level.crossings)
-    for (let i = 0; i < w; i += 1.5) rect(x + i, y, 0.85, h, '#fffcecce', 0)
   terrain = new Uint8Array(W * H * 4)
   let pixels = mask.getImageData(0, 0, W * 2, H * 2).data
-  for (let i = 0; i < terrain.length; i++) terrain[i] = pixels[i * 4]
-  function bush(x, y, r = 2, solid = true) {
-    circle(x + 0.5, y + 0.7, r * 1.14, '#39412544', 0)
-    let p = new Path2D()
-    for (let i = 0; i <= 44; i++) {
-      let a = (i * Math.PI) / 22,
-        k = r * (0.97 + 0.08 * Math.sin(a * 9) + 0.1 * rnd())
-      p.lineTo(x + k * Math.cos(a), y + k * Math.sin(a))
-    }
-    fill(p, greens[rnd() > 0.5 ? 1 : 0], 0.18, '#42512a')
-    for (let i = 0; i < 7; i++) {
-      let u = x + (rnd() - 0.5) * r * 1.3,
-        v = y + (rnd() - 0.5) * r * 1.3
-      line(new Path2D(`M${u} ${v}l.45 -.38l.25 .4l.4 -.53`), 0.13, i % 2 ? '#526538ad' : '#fff8b1ad')
-    }
-    if (solid) trees.push([x, y, r * 0.66])
+  roadIds = new Uint8Array(terrain.length)
+  for (let i = 0; i < terrain.length; i++) {
+    terrain[i] = pixels[i * 4]
+    if (pixels[i * 4 + 3] === 255) roadIds[i] = pixels[i * 4 + 1]
   }
-  for (let i = 0; i < 1640; i++) {
-    let x = rnd() * W,
-      y = rnd() * 370,
-      r = 1 + rnd() * 3
-    if (
-      surface(x, y) ||
-      level.signs.some(([a, b]) => Math.hypot(x - a, y - b) < 15) ||
-      level.roofs.some(([a, b, w, h]) => x > a - 4 && x < a + w + 4 && y > b - 4 && y < b + h + 4) ||
-      (x > 55 && x < 215 && y > 226 && y < 351)
-    )
-      continue
-    if (
-      [0, 1, 2, 3, 4, 5, 6, 7].every(
-        (j) => !surface(x + Math.cos(j * 0.785) * (r + 2), y + Math.sin(j * 0.785) * (r + 2)),
-      )
-    )
-      bush(x, y, r)
-  }
-  for (let [x, y, n] of level.orchards) {
+  // Pencil outlines follow each uninterrupted strip of orchard canopy.
+  for (const [x, y, n] of level.orchards) {
+    const crown = new Path2D()
+    crown.moveTo(x, y - 3)
     for (let j = 0; j < n; j++) {
-      bush(x + rnd(), y + 5 * j, 2.8)
-      for (let k = 0; k < 4; k++)
-        circle(x + 4 * rnd() - 1.5, y + 5 * j + rnd() * 3 - 1, 0.28, '#c5532b', 0.06)
+      const top = y + 5 * j
+      crown.quadraticCurveTo(x + 5 + rnd(), top, x + 3, top + 3)
+      trees.push([x, top, 3.2])
+    }
+    crown.quadraticCurveTo(x, y + 5 * n, x - 3, y + 5 * n - 2)
+    for (let j = n - 1; j >= 0; j--) {
+      const top = y + 5 * j
+      crown.quadraticCurveTo(x - 5 - rnd(), top, x - 3, top - 2)
+    }
+    crown.closePath()
+    fill(crown, greens[rnd() > 0.5 ? 1 : 0], 0.17)
+    for (let k = 0; k < 8; k++) {
+      const u = x + 6 + rnd() * 4
+      line(new Path2D('M' + u + ' ' + y + 'l-0.5 ' + (5 * n - 3)), 0.16, '#97574960')
     }
   }
-  for (let x = 304; x < 436; x += 6) {
-    bush(x, 245, 1.55)
-    if (Math.abs(x - 371) > 8) bush(x, 311, 1.55)
+  function hedge(x, y, vertical = false) {
+    const w = vertical ? 2.7 : 8,
+      h = vertical ? 8 : 2.7
+    rect(x, y, w, h, greens[1], 0.15)
+    solids.push([x, y, w, h])
   }
-  for (let y = 249; y < 310; y += 5) {
-    bush(301, y, 1.6)
-    bush(439, y, 1.6)
+  for (let x = 304; x < 436; x += 11) {
+    hedge(x, 563)
+    if (x + 8 < 363 || x > 379) hedge(x, 631)
+  }
+  for (let y = 568; y < 628; y += 10) {
+    hedge(299, y, true)
+    hedge(440, y, true)
   }
   for (let [x, y, w, h, t = 0] of level.roofs) {
     solids.push([x, y, w, h])
@@ -319,45 +317,16 @@ export function makeWorld(quality) {
       c.fillText('PGR', -1.6, 1.5)
       fill(new Path2D('M-8 1.5L-7 -1.5H-5L-6 1.5ZM-5 1.5L-4 -1.5H-2L-3 1.5Z'), c.fillStyle, 0)
     })
-  // Small graphite marks and coastal furniture
-  for (let i = 0; i < 4300; i++) {
-    let x = rnd() * W,
-      y = rnd() * 367
-    if (!surface(x, y) && !solids.some(([a, b, w, h]) => x > a && x < a + w && y > b && y < b + h)) {
-      line(new Path2D(`M${x} ${y}l.43 .52l.2 -.64l.2 .55l.37 -.44`), 0.1, '#58713d91')
-    }
-  }
-  for (let x = 44; x < 492; x += 12) {
-    const y = shore(x)
-    at(x, y - 2.5, Math.atan(shore(x + 1) - shore(x)), () => {
-      rect(-3.3, -0.4, 6.6, 0.8, '#c4a67c', 0.14)
-      for (let i of [-3, 3]) {
-        circle(i, 0, 0.59, '#8b634c', 0.13)
-        circle(i, 0, 0.31, '#cbad85', 0.1)
-      }
-    })
-  }
-  for (let x of level.boats)
-    at(x, shore(x) + 10, rnd() * 0.7 - 0.3, () => {
-      const hull = new Path2D('M-5 -2Q2 -3 6 0Q2 3 -5 2Z')
-      c.translate(0, 0.5)
-      fill(hull, '#284e7d', 0)
-      c.translate(0, -0.5)
-      fill(hull, '#fff8eb')
-      rect(-4, -1.4, 3, 2.8, '#d98161')
-      fill(new Path2D('M-1 -1.4L1 -1.2Q2 0 1 1.2L-1 1.4Q0 0 -1 -1.4'), '#6589ac')
-      line(new Path2D('M2 0H4'), 0.29, '#e66238')
-    })
-  for (let [start, end, height] of level.curbs)
-    for (let x = start; x < end; x += 8) {
-      let y = height + (x - start) * 0.014
-      rect(x, y, 7, 0.8, '#fff9e3', 0.13)
-      for (let i = 0; i < 7; i += 2) rect(x + i, y, 1, 0.8, '#e65b40', 0)
-    }
   for (let [x, y, a] of level.roadArrows) {
     at(x, y, a, () =>
       fill(new Path2D('M-3.6 -.35H.7L.5 -1.4L3.5 0L.5 1.4L.7 .35H-3.6Z'), '#fff9e8ce', 0.075),
     )
   }
+  // Unfinished edges of the northern sheet fade out without extending its roads.
+  const fade = c.createLinearGradient(0, 0, 0, 32)
+  fade.addColorStop(0, '#000')
+  fade.addColorStop(1, 'transparent')
+  c.fillStyle = fade
+  c.fillRect(0, 0, W, 32)
   return map
 }

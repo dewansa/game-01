@@ -1,11 +1,13 @@
+import { freeDriveRewards } from './rewards.js'
 import { stats } from './cars.js'
 import { engine, note, chime } from './audio.js'
-import { makeWorld, level, map, courses, wrap, clamp } from './world.js'
+import { makeWorld, roadAt, level, map, courses, wrap, clamp } from './world.js'
 import { drive, vehicle, shift, trafficAt } from './physics.js'
 import { drawGame, resize, resetCamera } from './render.js'
 
 export const distance = (p, q) => Math.hypot(p.x - q.x, p.y - q.y)
 export function session(state, save, onResult) {
+  state.discovered ??= []
   let dt = 1 / 120,
     acc = 0,
     last = 0,
@@ -38,6 +40,13 @@ export function session(state, save, onResult) {
     g.race = null
     g.near = null
     g.traffic = trafficAt(g.time)
+    g.rewards = freeDriveRewards((label, amount) => {
+      state.cr += amount
+      flash(label + '  +' + amount + ' CR')
+      save()
+    })
+    g.road = null
+    g.onRoad = 0
     g.marks = []
     g.smoke = []
     g.flash = 0
@@ -131,7 +140,25 @@ export function session(state, save, onResult) {
     }
     while (g.marks.length && (g.marks.length > 155 || g.marks[0][3] < g.time - 9)) g.marks.shift()
     while (g.smoke.length && g.smoke[0][2] < g.time - 1) g.smoke.shift()
+    // Require some travel, so a spawn or a single edge pixel never pays.
+    const road = roadAt(p.x, p.y)
+    if (road !== g.road) {
+      g.road = road
+      g.onRoad = 0
+    }
+    if (road && g.onRoad < 5) {
+      g.onRoad += p.speed * dt
+      if (g.onRoad >= 5 && !state.discovered.includes(road)) {
+        state.discovered.push(road)
+        state.cr += 500
+        flash(road + ' discovered  +500 CR', 1.6)
+        chime()
+        save()
+      }
+    }
     if (!r) {
+      const inZone = courses.some((e) => distance(p, e.samples[0]) < (e.length ? 10 : e.diff ? 33 : 24))
+      g.rewards(p, g.traffic, dt, inZone)
       g.odometer += p.speed * dt
       if (g.odometer >= 500) {
         g.odometer -= 500
@@ -141,15 +168,6 @@ export function session(state, save, onResult) {
         chime()
       }
       g.near = courses.find((e) => distance(p, e.samples[0]) < 10 && p.speed < 12)
-      level.secrets.forEach(([x, y], i) => {
-        if (!state.found.includes(i) && distance(p, { x, y }) < 3.25) {
-          state.found.push(i)
-          state.cr += 2500
-          flash('Star ' + state.found.length + '/' + level.secrets.length + '  +2,500 CR')
-          chime()
-          save()
-        }
-      })
       return
     }
     r.elapsed += dt
@@ -232,7 +250,7 @@ export function session(state, save, onResult) {
     }
     if (g.ended) return
     drawGame(g, state, elapsed, touch)
-    engine(g.p, g.k.gas)
+    engine(g.p, g.k.gas, g.race ? (g.race.ai ? [{ ...g.race.ai, speed: g.race.pace }] : []) : g.traffic)
   }
   function stop() {
     last = 0

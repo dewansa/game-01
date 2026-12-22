@@ -1,3 +1,4 @@
+import { checkFeedback } from './feedback.js'
 // Browser simulation for the actual 120 Hz physics and scoring code.
 // A simple look-ahead controller only uses the same digital inputs as a player.
 export async function run() {
@@ -7,6 +8,7 @@ export async function run() {
   let result,
     seenGhost = false
   makeWorld(true)
+  checkFeedback()
   let g = session(
     state,
     () => {},

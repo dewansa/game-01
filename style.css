@@ -768,7 +768,7 @@ progress {
 }
 .chart {
   position: relative;
-  width: 59%;
+  width: min(49%, 56vh);
   border: 2px solid var(--ink);
   box-shadow: 3px 4px var(--ink);
   rotate: -1deg;
@@ -1156,25 +1156,10 @@ progress {
   left: 50%;
   transform: translate(-50%, -50%);
   font-size: clamp(20px, 3vw, 46px);
-  animation: present 0.69s both;
 }
-.load {
-  animation: present 0.86s 0.65s both;
-}
-@keyframes present {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  20%,
-  83% {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .presents {
-    display: none;
-  }
+.load,
+.presents {
+  animation: pop 0.24s ease-out;
 }
 .you {
   transform: translate(-50%, 16%);
@@ -1286,5 +1271,196 @@ progress {
   .tools {
     gap: 6px;
     font-size: 14px;
+  }
+}
+
+/* Use a clean instrument-panel layout away from the illustrated garage. */
+#app.page:not(:has(.garage)),
+#app.overview,
+#app.opening:not(:has(.reveal)) {
+  --paper: #fff;
+  --blue: #164da2;
+  color: #102440;
+  background: linear-gradient(135deg, #f8fafc, #dfebf7);
+  font:
+    600 clamp(15px, 1.22vw, 21px)/1.38 system-ui,
+    sans-serif;
+}
+body:has(.page):not(:has(.garage))::after {
+  display: none;
+}
+.page:not(:has(.garage)) :is(header strong, h1, h2, .card b, .money b) {
+  font-family: Block, sans-serif;
+  font-weight: 400;
+  text-transform: uppercase;
+  transform: none;
+}
+.page:not(:has(.garage)) :is(.money, .tag, .chart, .card, .btn, .primary) {
+  transform: none;
+  rotate: none;
+}
+.page:not(:has(.garage)) :is(.sheet, .card, .chart, .atlas section) {
+  border: 1px solid #ccdaed;
+  border-radius: 16px;
+  box-shadow: 0 10px 32px #122f5610;
+  overflow: hidden;
+}
+.page:not(:has(.garage)) :is(.btn, .primary, .round),
+.daily {
+  font: inherit;
+  color: #164384;
+  background: #ebf2ff;
+  border: 1px solid #cedef6;
+  border-radius: 9px;
+  box-shadow: none;
+  padding: 0.6em 1em;
+}
+.page:not(:has(.garage)) .round {
+  padding: 0;
+}
+.page:not(:has(.garage)) .primary,
+.daily {
+  background: #194ea5;
+  color: white;
+}
+.page:not(:has(.garage)) :is(.btn, .primary):before {
+  display: none;
+}
+.page:not(:has(.garage)) .row,
+.eventRow {
+  border-bottom: 1px solid #e2e9f4;
+  text-align: left;
+  gap: 0.6em;
+}
+.page:not(:has(.garage)) .row .btn {
+  padding: 0.32em 0.6em;
+}
+.page input {
+  font: 1.5em Block;
+  letter-spacing: 0.2em;
+  padding: 0.35em;
+  width: 80%;
+  text-align: center;
+  border: 1px solid #a4bada;
+  border-radius: 0.3em;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.grid small {
+  white-space: normal;
+}
+.record,
+.overview button {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  background: #101827;
+  color: white;
+  font: 18px Block;
+  border-radius: 8px;
+  padding: 0.5em 1em;
+}
+.record {
+  color: #ff8a75;
+}
+.overview .btn {
+  left: 16px;
+  right: auto;
+}
+.daily {
+  gap: 1.2em;
+  flex-wrap: wrap;
+  max-width: 96%;
+  white-space: normal;
+}
+.daily:hover:not(:disabled) {
+  color: white;
+  background: #0b377d;
+}
+.wheel {
+  position: relative;
+  width: min(70vw, 65vh);
+  aspect-ratio: 1;
+}
+.wheel:before {
+  content: '';
+  position: absolute;
+  inset: -5% 44% 94%;
+  background: #112949;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  z-index: 1;
+}
+.wheel div {
+  width: 100%;
+  height: 100%;
+  border: 0.6em solid #fff;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #fff 0 12%, #163250 12% 15%, transparent 15%),
+    repeating-conic-gradient(#fff9 0 1deg, transparent 1deg 36deg),
+    conic-gradient(#b76e40 0 var(--stop), #a8bfda var(--stop) 100%);
+  box-shadow:
+    0 0 0 4px #183451,
+    0 1em 3em #1b325533;
+  animation: spin 2.4s cubic-bezier(0.15, 0.72, 0.15, 1) both;
+}
+@keyframes spin {
+  to {
+    transform: rotate(var(--angle));
+  }
+}
+@media (max-width: 740px), (max-aspect-ratio: 1/1) {
+  .chart {
+    width: min(94%, 48vh);
+  }
+  .daily {
+    gap: 0.35em 1em;
+  }
+  .page:not(:has(.garage)) header strong {
+    font-size: 1.17em;
+    line-height: 1;
+  }
+  .page:not(:has(.garage)) .money {
+    font-size: 1.05em;
+    margin: 0;
+  }
+}
+@media (pointer: coarse) {
+  .driving .record {
+    bottom: auto;
+    top: 10px;
+    right: 35%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wheel div {
+    animation: none;
+    transform: rotate(var(--angle));
+  }
+  .presents,
+  .load {
+    animation: none;
+  }
+}
+
+.overview .btn:before {
+  display: none;
+}
+@media (max-width: 500px) {
+  .garage .collection {
+    padding: 0.5em;
+  }
+  .garage .grid {
+    margin-top: 0.4em;
+    gap: 0.3em;
+  }
+  .garage .grid small {
+    font-size: 0.9em;
+  }
+  .garage .current img {
+    max-width: 14em;
+  }
+  .daily {
+    flex-direction: column;
   }
 }

@@ -1,3 +1,4 @@
+import { recording } from './capture.js'
 import { level, map, courses, clamp } from './world.js'
 import { cars } from './cars.js'
 import { canvas, car, ink } from './art.js'
@@ -85,6 +86,7 @@ function carSprite(id, paint) {
   return cache.get(k)
 }
 function drawCar(v, id, paint, l, player = false) {
+  l *= 1.1
   local(v.x, v.y, v.a + pi, () => {
     c.fillStyle = '#17203365'
     c.beginPath()
@@ -239,7 +241,7 @@ function minimap(g, touch) {
 export function resetCamera() {
   cx = null
 }
-export function drawGame(g, state, dt, touch) {
+export function drawGame(g, state, dt, touch, clean = recording()) {
   const { p, time, race } = g
   if (innerWidth !== w || innerHeight !== h) resize(state.quality)
   c.setTransform(scale, 0, 0, scale, 0, 0)
@@ -248,8 +250,8 @@ export function drawGame(g, state, dt, touch) {
   const lookSeconds = Math.min(0.43, 19 / Math.max(p.speed, 1))
   let track = Math.min(1, dt * 7)
   let target =
-    (Math.max(w / 156, h / 105, Math.min(w, h) / 45) * (1.25 - state.zoom * 0.2)) /
-    (1 + Math.min(0.61, p.speed * 0.016))
+    (Math.max(w / 156, h / 105, Math.min(w, h) / 33) * (1.25 - state.zoom * 0.2)) /
+    (1 + Math.min(1.08, p.speed * 0.033))
   let X = p.x + p.vx * lookSeconds,
     Y = p.y + p.vy * lookSeconds
   if (cx == null) {
@@ -260,13 +262,17 @@ export function drawGame(g, state, dt, touch) {
   cx += (X - cx) * track
   cy += (Y - cy) * track
   z += (target - z) * track
-  const shake = p.hit > 0 ? p.hit * 10 : 0
+  const shake =
+    p.hit * 10 +
+    (state.motion === false
+      ? 0
+      : clamp((p.speed - 34) / 16, 0, 1) * 2.8 + (p.slip > 0.17 && p.speed > 7 ? p.skid * 0.9 : 0))
   panX = w * 0.5 + shake * Math.sin(time * 115)
   panY = h * (touch && w < h ? 0.49 : 0.5) + shake * Math.cos(time * 72)
   function project(x, y) {
     return [panX + (x - cx) * z, panY + (y - cy) * z]
   }
-  c.fillStyle = '#eee7d6'
+  c.fillStyle = '#090909'
   c.fillRect(0, 0, w, h)
   c.save()
   c.translate(panX, panY)
@@ -293,7 +299,7 @@ export function drawGame(g, state, dt, touch) {
   if (race) {
     let { e, index } = race
     goal = race.gates[index]
-    if (goal) {
+    if (goal && !clean) {
       const hint = e.samples.filter(
         (v, i) => i % 3 === 0 && v.s >= race.progress - 1 && v.s < race.progress + 85,
       )
@@ -347,7 +353,7 @@ export function drawGame(g, state, dt, touch) {
         }
       })
     }
-    if (race.shadow) {
+    if (race.shadow && !clean) {
       c.globalAlpha = 0.39
       drawCar(race.shadow, race.ghost.id, race.ghost.paint, cars[race.ghost.id].length)
       c.globalAlpha = 1
@@ -355,7 +361,7 @@ export function drawGame(g, state, dt, touch) {
     if (race.ai) {
       drawCar(race.ai, 3, 2, 4.8)
     }
-    if (race.drift) {
+    if (race.drift && !clean) {
       const mid = e.at(race.progress)
       c.setLineDash([1.4, 1.6])
       dot(mid.x, mid.y, e.length ? 41 : e.diff ? 33 : 24, null, color(e), 0.22)
@@ -363,25 +369,12 @@ export function drawGame(g, state, dt, touch) {
     }
   } else {
     for (let v of g.traffic) drawCar(v, v.id, v.paint, 4.55)
-    for (let e of courses) {
-      const [x, y] = e.pts[0]
-      dot(x, y, 4 + Math.sin(time * 3) * 0.24, color(e) + '21', color(e), 0.16)
+    if (!clean) {
+      for (const e of courses) {
+        const [x, y] = e.pts[0]
+        dot(x, y, 4 + Math.sin(time * 3) * 0.24, color(e) + '21', color(e), 0.16)
+      }
     }
-    level.secrets.forEach(([x, y], i) => {
-      if (state.found.includes(i)) return
-      local(x, y, 0.2 * Math.sin(time * 3), () => {
-        const path = new Path2D()
-        for (let j = 0; j <= 10; j++) {
-          let r = j % 2 ? 0.84 : 1.92
-          path.lineTo(Math.sin(j * 0.628) * r, -Math.cos(j * 0.628) * r)
-        }
-        c.fillStyle = '#ffd43e'
-        c.fill(path)
-        c.lineWidth = 0.18
-        c.strokeStyle = ink
-        c.stroke(path)
-      })
-    })
   }
   drawCar(p, state.id, state.garage[state.id].paint, p.spec.length, true)
   for (let [x, y, t] of g.smoke) {
@@ -389,6 +382,7 @@ export function drawGame(g, state, dt, touch) {
     dot(x, y, 0.35 + age * 1.6, 'rgba(255,250,235,' + (1 - age) * 0.4 + ')', ink, 0)
   }
   c.restore()
+  if (clean) return
   if (!race) {
     const [px, py] = project(p.x, p.y)
     for (let e of courses) {
