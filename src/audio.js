@@ -1,8 +1,13 @@
+import { farm, shoreline } from '../levels/coast.js'
 let ctx,
   master,
   motor,
   rumble,
-  hiss,
+  output,
+  gravel,
+  passing,
+  surf,
+  birdAt = 0,
   tire,
   filter,
   enabled = true
@@ -34,19 +39,24 @@ export function audio(on) {
       const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
       let samples = noise.getChannelData(0)
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
-      hiss = ctx.createBufferSource()
-      hiss.buffer = noise
-      hiss.loop = true
-      tire = ctx.createGain()
-      tire.gain.value = 0
-      const band = ctx.createBiquadFilter()
-      band.type = 'bandpass'
-      band.frequency.value = 1550
-      band.Q.value = 1.7
-      hiss.connect(band)
-      band.connect(tire)
-      tire.connect(master)
-      hiss.start()
+      function noiseBand(hz, q) {
+        const source = ctx.createBufferSource()
+        source.buffer = noise
+        source.loop = true
+        const volume = ctx.createGain()
+        volume.gain.value = 0
+        const band = ctx.createBiquadFilter()
+        band.type = 'bandpass'
+        band.frequency.value = hz
+        band.Q.value = q
+        source.connect(band).connect(volume).connect(master)
+        source.start(0, Math.random())
+        return volume
+      }
+      tire = noiseBand(1550, 1.7)
+      gravel = noiseBand(480, 0.55)
+      passing = noiseBand(920, 1.1)
+      surf = noiseBand(360, 0.65)
     }
     if (ctx.state !== 'running') ctx.resume()
     master.gain.value = on ? 0.6 : 0
@@ -73,18 +83,45 @@ export function note(hz = 600, len = 0.09, delay = 0, end = hz * 0.74, type = 't
 export function chime(big = false) {
   ;(big ? [392, 523, 659, 784, 1047, 1319] : [660, 988]).forEach((f, i) => note(f, 0.4, 0.082 * i, f))
 }
-export function engine(p, gas) {
+export function soundtrack() {
+  if (!ctx?.createMediaStreamDestination) return
+  if (!output) {
+    output = ctx.createMediaStreamDestination()
+    master.connect(output)
+  }
+  return output.stream.getAudioTracks()[0].clone()
+}
+export function engine(p, gas, traffic = []) {
   if (!ctx || !motor) return
   const set = (param, x) => param.setTargetAtTime(x, ctx.currentTime, 0.045)
   if (!p || !enabled) {
     set(motor.gain, 0)
-    set(tire.gain, 0)
+    for (const node of [tire, gravel, passing, surf]) set(node.gain, 0)
     return
   }
   const rev = p.rpm * (p.shift > 0 ? 0.76 : 1)
-  const hz = 23 + rev * 165 * (p.spec.cyl / 4) ** 0.56
+  const t = ctx.currentTime
+  const { pitch, pulse } = p.spec
+  const hz = (23 + rev * 165 * (p.spec.cyl / 4) ** 0.56) * pitch
+  const beat = 1 + pulse * Math.sin(t * (43 + 28 * rev))
   for (let [o, r] of rumble) set(o.frequency, hz * r)
-  set(filter.frequency, 190 + rev * (gas ? 880 : 580))
-  set(motor.gain, (gas ? 0.28 : 0.14) * (p.shift > 0 ? 0.64 : 1))
-  set(tire.gain, p.skid * 0.23 + Math.min(p.speed, 40) * (p.gravel ? 0.004 : 0.00065))
+  set(filter.frequency, (190 + rev * (gas ? 880 : 580)) * pitch)
+  set(motor.gain, beat * (gas ? 0.28 : 0.14) * (p.shift > 0 ? 0.64 : 1))
+  const speed = Math.min(p.speed / 30, 1)
+  set(tire.gain, p.skid * 0.24 + speed * 0.052)
+  set(gravel.gain, p.gravel ? speed * (0.21 + Math.random() * 0.22) : 0)
+  let nearby = 0
+  for (const v of traffic) {
+    const d = Math.hypot(p.x - v.x, p.y - v.y)
+    nearby += (v.speed / 11) * Math.max(0, 1 - d / 24) ** 2
+  }
+  set(passing.gain, Math.min(0.26, nearby * 0.21))
+  const coast = Math.max(0, Math.min(1, 1 - (shoreline(p.x) - p.y) / 82))
+  set(surf.gain, coast * (0.12 + 0.08 * Math.sin(t * 1.35)))
+  if (p.x > farm[0] && p.x < farm[2] && p.y > farm[1] && p.y < farm[3] && t > birdAt) {
+    const f = 1900 + Math.random() * 800
+    note(f, 0.17, 0, f * 1.55, 'sine', 0.045)
+    note(f * 1.3, 0.22, 0.18, f * 0.82, 'sine', 0.036)
+    birdAt = t + 2 + Math.random() * 4
+  }
 }

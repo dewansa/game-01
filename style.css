@@ -638,15 +638,6 @@ main > *,
   transform: rotate(-20deg);
   filter: drop-shadow(-0.2em 0.45em 0.12em #11244255);
 }
-.burst {
-  width: min(78vw, 24em);
-  animation:
-    shake 0.105s 9 alternate,
-    pop 0.2s reverse 0.93s both;
-}
-.load {
-  font-size: min(2.6vw, 3vh);
-}
 progress {
   accent-color: var(--blue);
   height: 1.5em;
@@ -656,15 +647,6 @@ progress {
   from {
     scale: 0.84;
     opacity: 0.3;
-  }
-}
-@keyframes shake {
-  from {
-    rotate: -4deg;
-  }
-  to {
-    rotate: 4deg;
-    scale: 1.18;
   }
 }
 .garage {
@@ -1150,32 +1132,6 @@ progress {
   --safeX: env(safe-area-inset-left);
   --safeY: env(safe-area-inset-top);
 }
-.presents {
-  position: absolute;
-  top: 45%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font-size: clamp(20px, 3vw, 46px);
-  animation: present 0.69s both;
-}
-.load {
-  animation: present 0.86s 0.65s both;
-}
-@keyframes present {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  20%,
-  83% {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .presents {
-    display: none;
-  }
-}
 .you {
   transform: translate(-50%, 16%);
   background: transparent;
@@ -1286,5 +1242,210 @@ progress {
   .tools {
     gap: 6px;
     font-size: 14px;
+  }
+}
+
+/* The driving and showroom art retain the sketchbook. Use clean type and
+   flat controls for the surrounding menus and loading sequence. */
+#app.page,
+#app.opening {
+  background: radial-gradient(ellipse at 50% 0%, #f9fbff, #e2e9f3);
+  font:
+    500 clamp(15px, 1.25vw, 21px)/1.4 system-ui,
+    sans-serif;
+  --paper: white;
+  --yellow: #ffcb40;
+  --blue: #194ca6;
+}
+body:has(.page, .opening)::after {
+  display: none;
+}
+:is(.page, .opening)
+  :is(
+    header strong,
+    h1,
+    h2,
+    .orion,
+    .tag,
+    .sheet,
+    .money,
+    .row .btn,
+    .tabs button,
+    .btn,
+    .primary,
+    .spec h2,
+    .card b
+  ) {
+  transform: none;
+  font-family: Block, sans-serif;
+  font-weight: 600;
+}
+:is(.page, .opening) :is(header strong, h1, .primary, .card b, .orion) {
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+}
+:is(.page, .opening) :is(.sheet, .collection, .card, .atlas section, .chart, .daily) {
+  border-radius: 16px;
+  border: 1px solid #ced9e8;
+  background: white;
+  box-shadow: 0 8px 28px #16356212;
+  rotate: none;
+}
+.page .card:nth-child(2) {
+  rotate: none;
+}
+:is(.page, .opening) :is(.btn, .primary)::before {
+  transform: none;
+  filter: none;
+  border: 1px solid #c6d2e2;
+  border-radius: 8px;
+  box-shadow: none;
+}
+:is(.page, .opening) .primary::before {
+  border-color: #e6ae15;
+}
+.page .row {
+  border-bottom: 1px solid #e0e7f0;
+  text-align: left;
+  gap: 0.5em;
+}
+.page .row .btn {
+  padding: 0.35em 0.85em;
+}
+.page .tag {
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.page .round,
+.page .money b {
+  border: none;
+  box-shadow: none;
+  border-radius: 50%;
+}
+.page .money b {
+  font-family: Block;
+}
+.page .grid button,
+.page .swatches button {
+  border: 1px solid #d8e0eb;
+  border-radius: 9px;
+  box-shadow: none;
+  transform: none;
+  white-space: normal;
+  padding-inline: 0.15em;
+}
+.page .grid .chosen,
+.page .swatches .chosen {
+  outline: 2px solid var(--blue);
+}
+.page input {
+  width: 100%;
+  font: inherit;
+  text-align: center;
+  padding: 0.65em;
+  border: 1px solid #9cacc2;
+  border-radius: 8px;
+  user-select: text;
+}
+.daily {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55em;
+  text-align: left;
+  padding: 1em 1.4em;
+  width: 95%;
+  margin: auto;
+}
+.daily small {
+  color: #53637b;
+}
+.studio {
+  font-size: clamp(22px, 4vw, 62px);
+}
+.titleCard {
+  font-size: min(2.65vw, 4vh);
+}
+.titleCard .logo {
+  filter: none;
+  transform: none;
+  font-family: Block;
+}
+.titleCard .logo div {
+  font-size: 4.45em;
+  letter-spacing: 0.08em;
+}
+.titleCard .logo em {
+  font: italic 4em Block;
+  right: 0;
+  bottom: 0.05em;
+}
+.titleCard .logo em::after {
+  display: none;
+}
+.opening progress {
+  margin: auto;
+  width: min(65vw, 25em);
+  height: 12px;
+}
+.opening progress::-webkit-progress-value {
+  transition: width 0.32s;
+}
+.spinner {
+  width: min(74vh, 85vw, 32em);
+  position: relative;
+}
+.spinner::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  left: 45%;
+  top: -2%;
+  width: 10%;
+  height: 12%;
+  background: #e33425;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.wheel {
+  display: block;
+  width: 100%;
+  transform: rotate(var(--turn));
+  animation: spin 2.3s cubic-bezier(0.16, 0.64, 0.13, 1);
+}
+@keyframes spin {
+  from {
+    transform: rotate(0);
+  }
+}
+.recording::after {
+  content: '● REC   ·   R to save';
+  position: absolute;
+  right: 1.2em;
+  top: 1.2em;
+  padding: 0.45em 0.85em;
+  border-radius: 6px;
+  background: #af201c;
+  color: white;
+  font: 16px Block;
+  pointer-events: none;
+}
+@media (max-width: 740px) {
+  .page .daily {
+    padding: 0.7em;
+    width: 91%;
+  }
+  .daily .primary {
+    padding: 0.5em 0.7em;
+  }
+  .page .sheet {
+    padding: 1em;
+  }
+  .page header strong {
+    font-size: 1.2em;
+  }
+}
+@media (min-aspect-ratio: 1/1) and (min-width: 741px) {
+  .chart {
+    width: min(49%, 73vh);
   }
 }

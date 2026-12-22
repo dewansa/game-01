@@ -58,7 +58,7 @@
         const ok = runs.every((r) => r[1])
         status.dataset.pass = ok
         status.textContent = ok
-          ? 'All events, replay and rewards passed.'
+          ? 'All events, replay, rewards, paint, daily odds and traffic passed.'
           : 'Check the driving line or tuning for the red rows.'
       } catch (e) {
         status.textContent = e.message

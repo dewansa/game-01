@@ -1,4 +1,4 @@
-import { paints } from './cars.js'
+import { cars, paints } from './cars.js'
 export const ink = '#1c2534'
 export function canvas(w, h = w) {
   const el = document.createElement('canvas')
@@ -55,7 +55,7 @@ export function pen(c, seed = 12) {
   return { draw, oval, hatch, r }
 }
 const sprites = new Map()
-export function car(id, paint = 0) {
+export function car(id, paint = cars[id].paint) {
   let key = id + '/' + paint
   if (sprites.has(key)) return sprites.get(key)
   const el = canvas(1200, 600),

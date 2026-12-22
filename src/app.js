@@ -1,9 +1,11 @@
+import { startRecording } from './record.js'
+import { sectors, wheel } from './spin.js'
 import { car, stand, box, canvas } from './art.js'
 import { icon, orion, logo } from './ui.js'
 import { cars, tiers, prices, paints, parts, grades, costs, stats } from './cars.js'
 import { session } from './game.js'
 import { map, courses, level } from './world.js'
-import { color, mapBox } from './render.js'
+import { color, mapBox, drawGame } from './render.js'
 import { audio, note, chime } from './audio.js'
 
 // Menus, garage and local save
@@ -18,17 +20,30 @@ const state = {
   quality: true,
   bests: {},
   found: [],
+  developer: false,
 }
 try {
   Object.assign(state, JSON.parse(localStorage.getItem('orion-paper-v1')))
 } catch {}
+// Old best laps are relative to the previous map origins, in centimetres.
+if (!state.layout) {
+  for (const [name, ghost] of Object.entries(state.ghosts || {})) {
+    const circuit = name === 'Hairpin Hero'
+    for (const frame of ghost.frames) {
+      if (circuit) frame[0] -= 20500
+      frame[1] += circuit ? 17000 : 18700
+    }
+  }
+  state.layout = 2
+}
 let screen = '',
   preview = state.id
 const owned = (id) => state.garage[id]
 const num = (n) => n.toLocaleString('en-US')
 const btn = (a, label, cls = 'btn', extra = '') =>
   `<button class="${cls}" data-do="${a}" ${extra}>${label}</button>`
-const ico = (a, i, label, cls = 'round') => btn(a, icon(i), cls, `aria-label="${label}" title="${label}"`)
+const ico = (a, i, label, cls = 'round') =>
+  btn(a, icon(i), cls, `aria-label="${label}" title="${label}"`)
 const balance = () => `<div class="money"><b>CR</b>${num(state.cr)}</div>`
 const header = (title, back = 'home') =>
   `<header>${title ? ico(back, 'back', 'Back') + '<strong>' + title + '</strong>' : orion}<div class="spacer"></div>${balance()}${ico('sound', state.sound ? 'sound' : 'mute', 'Toggle sound')}${title ? '' : ico('settings', 'gear', 'Settings')}</header>`
@@ -39,6 +54,7 @@ function sprite(id, paint = owned(id)?.paint) {
 const base = canvas(1)
 stand(base)
 function display(name, html) {
+  if (name !== 'driving' && game.capture) stopCapture()
   screen = name
   app.className = name
   app.innerHTML = html
@@ -80,7 +96,6 @@ let timer,
   category = 'Paint',
   back = 'home',
   mutedWarning = false,
-  opened,
   launching = false
 const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
 const game = session(state, save, result)
@@ -103,7 +118,8 @@ function toast(msg) {
 const action = (s, l) => btn(s, l + icon('next'), 'primary')
 const price = (n) => (n ? num(n) + ' CR' : 'Free')
 const tag = (n, cls = '') => `<span class="tag ${cls}">${n}</span>`
-const sheet = (title, body, f = 'home') => display('page', header(title, f) + '<main>' + body + '</main>')
+const sheet = (title, body, f = 'home') =>
+  display('page', header(title, f) + '<main>' + body + '</main>')
 const paper = (title, body) => `<section class="sheet"><h1>${title}</h1>${body}</section>`
 const row = (s, html) => `<div class="row"><span>${s}</span>${html}</div>`
 const boxArts = []
@@ -127,12 +143,22 @@ function confetti() {
   app.append(burst)
   setTimeout(() => burst.remove(), 2100)
 }
+const fullName = (id) => cars[id].make + ' ' + cars[id].name
+const today = () => new Date().toISOString().slice(0, 10)
+const dailyPool = () => [...pool(0), ...pool(1)]
+const stock = (id) => ({ paint: cars[id].paint, levels: [0, 0, 0, 0] })
 function boxes() {
-  const first = !owned(state.id)
-  if (first) return offer(0)
+  if (!owned(state.id)) return offer(0)
   sheet(
     'Containers',
-    `<section class="shop"><div class="cards">${tiers
+    `<section class="shop"><div class="daily"><div><h2>Daily container</h2>
+    <small>Bronze &amp; Silver · Resets at midnight UTC</small></div>
+    ${btn(
+      'daily',
+      !dailyPool().length ? 'Collected' : state.daily === today() ? 'Claimed' : 'Free spin',
+      'primary',
+      !dailyPool().length || state.daily === today() ? 'disabled' : '',
+    )}</div><div class="cards">${tiers
       .slice(0, 3)
       .map((t, i) => {
         let n = pool(i).length
@@ -155,6 +181,28 @@ function boxes() {
       )}</div><p>One random car per container. No duplicates.</p><div class="soon">${crate(3)}Platinum &amp; Drift &nbsp; / &nbsp; Coming soon</div></section>`,
   )
 }
+function dailyOffer() {
+  if (state.daily === today() || !dailyPool().length) return boxes()
+  selected = 'daily'
+  const odds =
+    pool(0).length && pool(1).length
+      ? '80% Bronze · 20% Silver'
+      : pool(0).length
+        ? '100% Bronze'
+        : '100% Silver'
+  sheet(
+    'Containers',
+    paper(
+      'Daily container',
+      `<p>${odds}</p>
+    ${dailyPool()
+      .map((i) => row(fullName(i), tag(i < 3 ? 'Bronze' : 'Silver')))
+      .join('')}
+    <div class="actions">${action('buy', 'Spin free')}</div>`,
+    ),
+    'boxes',
+  )
+}
 function offer(i) {
   selected = i
   let first = !owned(state.id),
@@ -166,26 +214,31 @@ function offer(i) {
       `<div class="offer">${crate(i)}<div><h2>${first ? 'Free Bronze container' : 'Inside the container'}</h2>
  <p>One of these cars is yours</p>
  ${pool(i)
-   .map((id) => row(cars[id].name, tag(cars[id].rarity, 't' + id)))
+   .map((id) => row(fullName(id), tag(cars[id].rarity, 't' + id)))
    .join('')}
- <div class="actions">${action('buy', cost ? 'Open · ' + price(cost) : 'Open free')}</div></div></div>`,
+ <div class="actions">${action('buy', cost ? 'Open · ' + price(cost) : 'Spin free')}</div></div></div>`,
     ),
     first ? 'home' : 'boxes',
   )
 }
 function buy() {
-  let first = !owned(state.id),
-    cost = first ? 0 : prices[selected]
+  const daily = selected === 'daily'
+  if (daily && state.daily === today()) return boxes()
+  const cost = daily || !owned(state.id) ? 0 : prices[selected]
   if (state.cr < cost) return toast('You need ' + price(cost - state.cr) + ' more')
-  const choices = pool(selected).flatMap((id) => (id % 3 === 2 ? [id] : [id, id]))
-  if (!choices.length) return
-  const id = choices[Math.floor(Math.random() * choices.length)]
+  const slices = sectors(daily ? dailyPool() : pool(selected), daily)
+  if (!slices.length) return boxes()
+  const roll = Math.random()
+  const pick = slices.find((s) => roll < s.end) || slices.at(-1)
+  const id = pick.id
+  if (daily) state.daily = today()
   state.id = preview = id
   state.cr -= cost
-  state.garage[id] = { paint: 0, levels: [0, 0, 0, 0] }
+  state.garage[id] = stock(id)
   save()
-  display('opening', `<div class="burst">${crate(selected)}</div>`)
-  for (let i = 0; i < 8; i++) note(140 + i * 39, 0.13, 0.116 * i, 70)
+  display('opening', '<div class="spinner"></div>')
+  app.querySelector('.spinner').append(wheel(slices, pick))
+  for (let i = 0; i < 13; i++) note(240 + i * 33, 0.09, 0.065 * i + 0.008 * i * i, 110)
   setTimeout(() => {
     const v = cars[id]
     chime(true)
@@ -197,7 +250,7 @@ function buy() {
       ),
     )
     confetti()
-  }, 1100)
+  }, 2600)
 }
 function spec(id) {
   let v = stats(id, owned(id)?.levels)
@@ -209,7 +262,7 @@ function garage() {
   sheet(
     'My cars',
     `<div class="garage"><div class="current">${sprite(id)}${spec(id)}<div class="actions">${btn('tune', 'Tune')}${action('play', 'Drive')}</div></div>
- <div class="collection"><h2>Collection &nbsp; ${Object.keys(state.garage).length} / 9</h2><div class="grid">${cars.map((v, i) => btn('car' + i, sprite(i) + '<small>' + v.name + '</small>', (i === id ? 'chosen ' : '') + (owned(i) ? '' : 'locked'), owned(i) ? '' : `title="${tiers[Math.floor(i / 3)]} container"`)).join('')}</div></div></div>`,
+ <div class="collection"><h2>Collection &nbsp; ${Object.keys(state.garage).length} / 9</h2><div class="grid">${cars.map((v, i) => btn('car' + i, sprite(i) + '<small>' + fullName(i) + '</small>', (i === id ? 'chosen ' : '') + (owned(i) ? '' : 'locked'), owned(i) ? '' : `title="${tiers[Math.floor(i / 3)]} container"`)).join('')}</div></div></div>`,
   )
 }
 function tune() {
@@ -222,7 +275,7 @@ function tune() {
     `<div class="garage"><div class="current" id="preview">${sprite(id)}${spec(id)}</div><div class="collection"><nav class="tabs">${['Paint', ...parts].map((a, i) => btn('tab' + i, a, category === a ? 'active' : '')).join('')}</nav>
  ${
    part < 0
-     ? `<p>Preview a color on your car</p><div class="swatches">${paints.map((c, i) => btn('swatch' + i, o.paint === i ? '✓' : '', selected === i ? 'chosen' : '', `style="background:${c};color:${i > 3 ? 'white' : 'black'}" aria-label="Paint ${i + 1}"`)).join('')}</div><div class="actions">${selected === o.paint ? tag('Current paint') : action('paint', selected ? 'Repaint · 1,000 CR' : 'Restore white')}</div>`
+     ? `<p>Preview a color on your car</p><div class="swatches">${paints.map((c, i) => btn('swatch' + i, o.paint === i ? '✓' : '', selected === i ? 'chosen' : '', `style="background:${c};color:${i > 3 ? 'white' : 'black'}" aria-label="Paint ${i + 1}"`)).join('')}</div><div class="actions">${selected === o.paint ? tag('Current paint') : action('paint', selected === cars[id].paint ? 'Restore original' : 'Repaint · 1,000 CR')}</div>`
      : `<p>${['Higher power output', 'More cornering grip', 'Faster shifts and acceleration', 'Shorter stopping distance'][part]}</p>${grades.map((n, i) => row(n, i <= installed ? tag(i === installed ? 'Installed' : 'Included') : btn('upgrade' + i, price(costs[i]), 'btn'))).join('')}`
  }
  </div></div>`,
@@ -240,10 +293,51 @@ function settings() {
         option('Graphics', 'quality', 'Fine pencil', 'Performance') +
         row('Camera distance', btn('zoom', ['Close', 'Normal', 'Far'][state.zoom], 'btn')) +
         row('Sound', btn('sound', state.sound ? 'On' : 'Off', 'btn')) +
+        row('Developer settings', btn('developer', state.developer ? 'Enabled' : 'Enter code')) +
         `<div class="actions">${action(back, 'Done')}</div>`,
     ),
     back,
   )
+}
+function developer() {
+  const info =
+    'Unlock all cars in this save. Press R while driving to start or finish a video without gauges or markers. Use Shift + R to reset.'
+  sheet(
+    'Settings',
+    paper(
+      'Developer settings',
+      `<p>${info}</p>
+    ${
+      state.developer
+        ? '<p>All cars unlocked</p>'
+        : '<input type="password" inputmode="numeric" aria-label="Developer code" placeholder="Developer code" maxlength="7">'
+    }
+    <div class="actions">${btn('setup', 'Back')}${state.developer ? btn('disable', 'Disable recording') : action('unlock', 'Unlock')}</div>`,
+    ),
+    'setup',
+  )
+  app.querySelector('input')?.focus()
+}
+function stopCapture() {
+  if (game.capture.state !== 'inactive') game.capture.stop()
+  game.capture = null
+  app.classList.remove('recording')
+}
+function toggleCapture() {
+  if (game.capture) return stopCapture()
+  try {
+    // Paint a clean frame before captureStream can sample the canvas.
+    game.capture = true
+    drawGame(game, state, 0, touch)
+    game.capture = startRecording(document.querySelector('#road'), toast)
+    game.capture.addEventListener('stop', () => {
+      if (game.capture?.state === 'inactive') stopCapture()
+    })
+    app.classList.add('recording')
+  } catch {
+    game.capture = null
+    toast('Recording unavailable. Try a current browser.')
+  }
 }
 function help() {
   sheet(
@@ -251,7 +345,7 @@ function help() {
     paper(
       'Driver’s notes',
       `<div class="notes">
- <div><h2>Hit the road</h2><p>Open a free Bronze container. Win events to earn credits, tune your car and collect all nine.</p><p>Stop at a colored marker or pick an event on the map. Find six hidden stars for bonus credits.</p><h2>Cornering</h2><p>Brake before turning. Ease off the gas if you slide. Above 25 km/h, tap the handbrake while turning to start a drift. Countersteer to catch it.</p></div>
+ <div><h2>Hit the road</h2><p>Open a free Bronze container. Win events to earn credits, tune your car and collect all nine.</p><p>Stop at a colored marker or pick an event on the map. Collect six road expansion awards. Earn CR for drifting, top speed, close calls and clean driving in free drive.</p><h2>Cornering</h2><p>Brake before turning. Ease off the gas if you slide. Above 25 km/h, tap the handbrake while turning to start a drift. Countersteer to catch it.</p></div>
  <div><h2>${touch ? 'Touch controls' : 'Keyboard'}</h2>
  ${
    touch
@@ -263,7 +357,8 @@ function help() {
          ['Manual shift', 'Q / E'],
          ['Camera', 'C'],
          ['Event', 'Enter'],
-         ['Map / reset', 'M / R'],
+         ['Map / reset', state.developer ? 'M / Shift + R' : 'M / R'],
+         ...(state.developer ? [['Record video', 'R']] : []),
          ['Pause', 'Esc / Tab'],
        ]
          .map(([a, b]) => row(a, '<b>' + b + '</b>'))
@@ -318,7 +413,7 @@ function worldMap() {
     `<div class="atlas"><div class="chart">${courses.map((e) => btn('event' + e.id, e.id + 1, 'pin', `title="${e.name}" style="left:${(e.pts[0][0] * 100) / level.bounds[0]}%;top:${(e.pts[0][1] * 100) / level.bounds[1]}%;background:${color(e)}"`)).join('')}<div class="you" style="left:${(game.p.x * 100) / level.bounds[0]}%;top:${(game.p.y * 100) / level.bounds[1]}%">▲</div></div>
  <section><h2>Events &nbsp; ${Object.keys(state.bests).length} / ${courses.length}</h2><small>Pick an event to travel there</small>
  ${courses.map((e) => btn('event' + e.id, `<b style="background:${color(e)}">${e.id + 1}</b>${e.name}<small>${state.bests[e.name] ? '✓ ' : ''}${e.kind}</small>`, 'eventRow')).join('')}
- <p>★ &nbsp; ${state.found.length} / ${level.secrets.length} stars found</p></section></div>`,
+ <p>${state.found.length} / ${level.secrets.length} road expansions</p></section></div>`,
     'resume',
   )
   const el = canvas(1040, Math.round((1040 * level.bounds[1]) / level.bounds[0]))
@@ -332,7 +427,7 @@ function pause() {
     'Pit stop',
     paper(
       'Paused',
-      `<p>${r ? r.e.name : cars[state.id].name}</p><div class="options">${action('resume', 'Resume')}${r ? btn('start', 'Restart') + btn('roam', 'Leave event') : btn('map', 'World map') + btn('roam', 'Reset car')}${btn('settings', 'Settings')}${btn('help', 'How to play')}${btn('home', 'Quit to home')}</div>`,
+      `<p>${r ? r.e.name : fullName(state.id)}</p><div class="options">${action('resume', 'Resume')}${r ? btn('start', 'Restart') + btn('roam', 'Leave event') : btn('map', 'World map') + btn('roam', 'Reset car')}${btn('settings', 'Settings')}${btn('help', 'How to play')}${btn('home', 'Quit to home')}</div>`,
     ),
     'resume',
   )
@@ -411,26 +506,27 @@ function frame(now) {
 }
 function load() {
   if (!owned(state.id)) return offer(0)
-  if (map) {
-    game.place(level.start)
-    return resume()
-  }
+  game.place(level.start)
+  resume()
+}
+// Three distinct frames, including a final progress-only screen.
+async function intro() {
   launching = true
-  display(
-    'opening',
-    `<div class="presents">${orion}<p>presents…</p></div><div class="load">${logo}<progress></progress><p>Sketching the coast…</p></div>`,
-  )
-  note(330, 0.32, 0, 330)
-  note(440, 0.4, 0.22, 440)
-  note(659, 0.45, 0.57, 659)
-  setTimeout(() => {
-    game.setup()
-    game.place(level.start)
-  }, 700)
-  setTimeout(() => {
-    launching = false
-    resume()
-  }, 1450)
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  display('opening', `<div class="studio">${orion}</div>`)
+  await delay(1050)
+  display('opening', `<div class="titleCard">${logo}</div>`)
+  await delay(1250)
+  display('opening', '<progress aria-label="Loading map" max="100" value="5"></progress>')
+  const bar = app.querySelector('progress')
+  await delay(100)
+  bar.value = 35
+  await delay(160)
+  game.setup()
+  bar.value = 100
+  await delay(440)
+  launching = false
+  home()
 }
 // Input dispatch
 function dispatch(a) {
@@ -449,6 +545,22 @@ function dispatch(a) {
     app.querySelector('[data-do=sound]').innerHTML = icon(state.sound ? 'sound' : 'mute')
     return
   }
+  if (a === 'setup') return settings()
+  if (a === 'developer') return developer()
+  if (a === 'unlock') {
+    if (app.querySelector('input').value !== '1235369') return toast('Incorrect developer code')
+    cars.forEach((_, i) => (state.garage[i] ??= stock(i)))
+    state.developer = true
+    save()
+    toast('All cars unlocked')
+    return developer()
+  }
+  if (a === 'disable') {
+    state.developer = false
+    save()
+    return settings()
+  }
+  if (a === 'daily') return dailyOffer()
   if (a === 'home') {
     preview = state.id
     return home()
@@ -503,7 +615,7 @@ function dispatch(a) {
   }
   if (a === 'paint' || a.startsWith('upgrade')) {
     let i = +a.slice(7),
-      cost = a === 'paint' ? (selected ? 1000 : 0) : costs[i]
+      cost = a === 'paint' ? (selected === cars[state.id].paint ? 0 : 1000) : costs[i]
     if (state.cr < cost) return toast('You need ' + price(cost - state.cr) + ' more')
     state.cr -= cost
     if (a === 'paint') owned(state.id).paint = selected
@@ -551,9 +663,13 @@ window.addEventListener('keydown', (e) => {
     if (key === 'KeyM' && !game.race) dispatch('map')
     if (key === 'KeyC') dispatch('zoom')
     if (key === 'KeyQ' || key === 'KeyE') game.shift(key === 'KeyQ' ? -1 : 1)
-    if (key === 'KeyR') dispatch(game.race ? 'start' : 'roam')
+    if (key === 'KeyR' && !e.ctrlKey && !e.metaKey) {
+      if (state.developer && !e.shiftKey) toggleCapture()
+      else dispatch(game.race ? 'start' : 'roam')
+    }
     if (key === 'Enter' && game.near) dispatch('event' + game.near.id)
   } else if (!e.repeat) {
+    if (key === 'Enter' && e.target.matches('input')) return dispatch('unlock')
     if (key === 'Escape') app.querySelector('header [data-do]')?.click()
     if (screen === 'lobby' && (key === 'ArrowLeft' || key === 'ArrowRight'))
       dispatch(key === 'ArrowLeft' ? 'prev' : 'next')
@@ -587,4 +703,4 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && screen === 'driving') dispatch('pause')
 })
 app.addEventListener('contextmenu', (e) => e.preventDefault())
-home()
+intro()

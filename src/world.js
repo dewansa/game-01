@@ -77,6 +77,7 @@ export const solids = [],
   trees = []
 let terrain
 export function surface(x, y) {
+  if (x >= level.cutout[0] && y <= level.cutout[1]) return 3
   if (x < 3 || x >= W - 3 || y < 3 || y > H - 3 || y > shore(x)) return 3
   return terrain[Math.floor(y * 2) * W * 2 + Math.floor(x * 2)]
 }
@@ -252,13 +253,13 @@ export function makeWorld(quality) {
   }
   for (let i = 0; i < 1640; i++) {
     let x = rnd() * W,
-      y = rnd() * 370,
+      y = rnd() * (H - 30),
       r = 1 + rnd() * 3
     if (
       surface(x, y) ||
       level.signs.some(([a, b]) => Math.hypot(x - a, y - b) < 15) ||
       level.roofs.some(([a, b, w, h]) => x > a - 4 && x < a + w + 4 && y > b - 4 && y < b + h + 4) ||
-      (x > 55 && x < 215 && y > 226 && y < 351)
+      (x > level.farm[0] && x < level.farm[2] && y > level.farm[1] && y < level.farm[3])
     )
       continue
     if (
@@ -276,10 +277,10 @@ export function makeWorld(quality) {
     }
   }
   for (let x = 304; x < 436; x += 6) {
-    bush(x, 245, 1.55)
-    if (Math.abs(x - 371) > 8) bush(x, 311, 1.55)
+    bush(x, 432, 1.55)
+    if (Math.abs(x - 371) > 8) bush(x, 498, 1.55)
   }
-  for (let y = 249; y < 310; y += 5) {
+  for (let y = 436; y < 497; y += 5) {
     bush(301, y, 1.6)
     bush(439, y, 1.6)
   }
@@ -322,7 +323,7 @@ export function makeWorld(quality) {
   // Small graphite marks and coastal furniture
   for (let i = 0; i < 4300; i++) {
     let x = rnd() * W,
-      y = rnd() * 367
+      y = rnd() * (H - 33)
     if (!surface(x, y) && !solids.some(([a, b, w, h]) => x > a && x < a + w && y > b && y < b + h)) {
       line(new Path2D(`M${x} ${y}l.43 .52l.2 -.64l.2 .55l.37 -.44`), 0.1, '#58713d91')
     }
@@ -359,5 +360,33 @@ export function makeWorld(quality) {
       fill(new Path2D('M-3.6 -.35H.7L.5 -1.4L3.5 0L.5 1.4L.7 .35H-3.6Z'), '#fff9e8ce', 0.075),
     )
   }
+  // Unfinished exits taper into black without drawing a connecting road.
+  for (const [x, y, a, width, length] of level.fades) {
+    at(x, y, a, () => {
+      const fade = c.createLinearGradient(0, 0, length + width / 2, 0)
+      fade.addColorStop(0, 'transparent')
+      fade.addColorStop(1, '#000')
+      const end = new Path2D()
+      end.moveTo(0, 0)
+      end.lineTo(length, 0)
+      line(end, width, fade)
+    })
+  }
+  const [east, south] = level.cutout
+  const edgeX = c.createLinearGradient(east - 24, 0, east, 0)
+  edgeX.addColorStop(0, 'transparent')
+  edgeX.addColorStop(1, 'black')
+  const blank = canvas(W, H)
+  const b = blank.getContext('2d')
+  b.fillStyle = edgeX
+  b.fillRect(east - 24, 0, W, south + 24)
+  const edgeY = b.createLinearGradient(0, south, 0, south + 24)
+  edgeY.addColorStop(0, 'black')
+  edgeY.addColorStop(1, 'transparent')
+  b.globalCompositeOperation = 'destination-in'
+  b.fillStyle = edgeY
+  b.fillRect(0, 0, W, H)
+  c.drawImage(blank, 0, 0, W, H)
+  blank.width = 0
   return map
 }
