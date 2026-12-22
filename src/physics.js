@@ -28,14 +28,17 @@ export function shift(p, step) {
     p.shift = p.spec.shift
   }
 }
-export function trafficAt(time) {
+export function trafficAt(time, race = false) {
   const list = []
   lanes.forEach((path, i) => {
-    const n = [6, 4, 3, 2][i] ?? 3
+    const n = race ? 1 : ([11, 8, 4, 6][i] ?? 4)
     for (let j = 0; j < n; j++) {
-      let t = (time * (i === 2 ? 8 : 11) + (path.length * (j + 0.46)) / n) % path.length
+      const speed = i === 2 ? 8 : 11
+      let t = (time * speed + (path.length * (j + 0.46)) / n) % path.length
       list.push({
         ...path.at(t, 4.4),
+        key: i + '/' + j,
+        speed,
         id: (j + i) % 2 ? 3 : 0,
         paint: ['#fffdf4', '#966947', '#83888b', '#264571'][(i + j) % 4],
       })
@@ -84,20 +87,21 @@ export function drive(p, k, dt, traffic = [], manual = false) {
   if (speed > s.vmax / 3.6 && gas) u -= dt * 4
   // Speed-sensitive rack, lateral acceleration limited by the tire friction circle.
   let turn = (k.right ? 1 : 0) - (k.left ? 1 : 0)
-  p.steer += clamp(turn - p.steer, -dt * (turn ? 3 : 5), dt * (turn ? 3 : 5))
+  const rack = dt * (turn ? 3 : 5) * s.steering
+  p.steer += clamp(turn - p.steer, -rack, rack)
   let lock = 0.57 / (1 + (speed / 9.2) ** 1.68)
   let demand = (Math.tan(p.steer * lock) * u) / (s.length * 0.58)
   let grip = mu * 10.8 * (brake ? 0.83 : 1) * (hb ? 0.38 : 1)
   let capacity = grip / Math.max(speed, 1)
   let yaw = clamp(demand, -capacity, capacity)
   let angle = Math.atan2(v, Math.abs(u) + 0.6)
-  let over = s.drive === 'RWD' ? 1 : 0.72
+  const over = s.breakaway
   if (hb) yaw = clamp(demand * 2.15, -2.3, 2.3)
   else if (speed > 15) {
     yaw += clamp(demand - yaw, -0.65, 0.65) * over * (brake ? 1.24 : 0.49)
     if (Math.abs(angle) > 0.41) yaw -= angle * over * (gas ? 1.36 : 0.7)
   }
-  p.yaw += (yaw - p.yaw) * dt * (hb ? 7 : 10)
+  p.yaw += (yaw - p.yaw) * dt * (hb ? 7 : 10) * s.steering
   p.a = wrap(p.a + p.yaw * dt)
   const lat = clamp(v * (hb ? 1.1 : 10), -grip, grip)
   v -= lat * dt
@@ -110,7 +114,8 @@ export function drive(p, k, dt, traffic = [], manual = false) {
   p.speed = Math.hypot(p.vx, p.vy)
   p.brake = k.brake || k.hand
   p.back = u < -0.3
-  p.gravel = dirt || grass
+  p.gravel = dirt
+  p.road = ground === 1 || dirt
   // two contact circles let the nose and tail glance off kerbs independently
   function push(dx, dy, r) {
     if (Math.abs(dx) > r || Math.abs(dy) > r) return

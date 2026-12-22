@@ -66,5 +66,7 @@ export async function run() {
   const before = state.cr
   runs.push(lap(courses[0]))
   if (!g.race.ghost || !seenGhost || state.cr === before) throw Error('Replay or rewards missing')
+  const { checkFeedback } = await import('./feedback.js')
+  checkFeedback(g, state)
   return runs
 }

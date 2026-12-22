@@ -1,6 +1,7 @@
 import { level, map, courses, clamp } from './world.js'
 import { cars } from './cars.js'
 import { canvas, car, ink } from './art.js'
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const road = document.querySelector('#road'),
   c = road?.getContext('2d', { alpha: false })
 const [W, H] = level.bounds,
@@ -85,6 +86,7 @@ function carSprite(id, paint) {
   return cache.get(k)
 }
 function drawCar(v, id, paint, l, player = false) {
+  l *= 1.1
   local(v.x, v.y, v.a + pi, () => {
     c.fillStyle = '#17203365'
     c.beginPath()
@@ -241,15 +243,15 @@ export function resetCamera() {
 }
 export function drawGame(g, state, dt, touch) {
   const { p, time, race } = g
-  if (innerWidth !== w || innerHeight !== h) resize(state.quality)
+  if (!g.capture && (innerWidth !== w || innerHeight !== h)) resize(state.quality)
   c.setTransform(scale, 0, 0, scale, 0, 0)
   c.lineCap = c.lineJoin = 'round'
   // Keep north up. Lead the motion, so a spinning car cannot swing the view.
   const lookSeconds = Math.min(0.43, 19 / Math.max(p.speed, 1))
   let track = Math.min(1, dt * 7)
   let target =
-    (Math.max(w / 156, h / 105, Math.min(w, h) / 45) * (1.25 - state.zoom * 0.2)) /
-    (1 + Math.min(0.61, p.speed * 0.016))
+    (Math.max(w / 156, h / 105, Math.min(w, h) / 31) * (1.25 - state.zoom * 0.2)) /
+    (1 + Math.min(1.18, p.speed * 0.032))
   let X = p.x + p.vx * lookSeconds,
     Y = p.y + p.vy * lookSeconds
   if (cx == null) {
@@ -260,13 +262,15 @@ export function drawGame(g, state, dt, touch) {
   cx += (X - cx) * track
   cy += (Y - cy) * track
   z += (target - z) * track
-  const shake = p.hit > 0 ? p.hit * 10 : 0
+  const shake = reduceMotion.matches
+    ? 0
+    : p.hit * 10 + clamp((p.speed - 34) / 18, 0, 1) * 3 + (p.slip > 0.17 ? p.skid * 0.85 : 0)
   panX = w * 0.5 + shake * Math.sin(time * 115)
   panY = h * (touch && w < h ? 0.49 : 0.5) + shake * Math.cos(time * 72)
   function project(x, y) {
     return [panX + (x - cx) * z, panY + (y - cy) * z]
   }
-  c.fillStyle = '#eee7d6'
+  c.fillStyle = '#111'
   c.fillRect(0, 0, w, h)
   c.save()
   c.translate(panX, panY)
@@ -289,11 +293,12 @@ export function drawGame(g, state, dt, touch) {
     })
   }
   c.globalAlpha = 1
+  for (let v of g.traffic) drawCar(v, v.id, v.paint, cars[v.id].length)
   let goal
   if (race) {
     let { e, index } = race
     goal = race.gates[index]
-    if (goal) {
+    if (goal && !g.capture) {
       const hint = e.samples.filter(
         (v, i) => i % 3 === 0 && v.s >= race.progress - 1 && v.s < race.progress + 85,
       )
@@ -347,7 +352,7 @@ export function drawGame(g, state, dt, touch) {
         }
       })
     }
-    if (race.shadow) {
+    if (race.shadow && !g.capture) {
       c.globalAlpha = 0.39
       drawCar(race.shadow, race.ghost.id, race.ghost.paint, cars[race.ghost.id].length)
       c.globalAlpha = 1
@@ -355,14 +360,13 @@ export function drawGame(g, state, dt, touch) {
     if (race.ai) {
       drawCar(race.ai, 3, 2, 4.8)
     }
-    if (race.drift) {
+    if (race.drift && !g.capture) {
       const mid = e.at(race.progress)
       c.setLineDash([1.4, 1.6])
       dot(mid.x, mid.y, e.length ? 41 : e.diff ? 33 : 24, null, color(e), 0.22)
       c.setLineDash([])
     }
-  } else {
-    for (let v of g.traffic) drawCar(v, v.id, v.paint, 4.55)
+  } else if (!g.capture) {
     for (let e of courses) {
       const [x, y] = e.pts[0]
       dot(x, y, 4 + Math.sin(time * 3) * 0.24, color(e) + '21', color(e), 0.16)
@@ -370,16 +374,42 @@ export function drawGame(g, state, dt, touch) {
     level.secrets.forEach(([x, y], i) => {
       if (state.found.includes(i)) return
       local(x, y, 0.2 * Math.sin(time * 3), () => {
-        const path = new Path2D()
-        for (let j = 0; j <= 10; j++) {
-          let r = j % 2 ? 0.84 : 1.92
-          path.lineTo(Math.sin(j * 0.628) * r, -Math.cos(j * 0.628) * r)
-        }
+        const sign = new Path2D('M0 -2.35L2.35 0L0 2.35L-2.35 0Z')
         c.fillStyle = '#ffd43e'
-        c.fill(path)
-        c.lineWidth = 0.18
+        c.fill(sign)
+        c.lineWidth = 0.17
         c.strokeStyle = ink
-        c.stroke(path)
+        c.stroke(sign)
+        line(
+          [
+            [-0.88, 0.81],
+            [-0.53, 0.1],
+            [-0.53, -0.88],
+          ],
+          0.23,
+        )
+        line(
+          [
+            [0.88, 0.81],
+            [0.53, 0.1],
+            [0.53, -0.88],
+          ],
+          0.23,
+        )
+        line(
+          [
+            [0, 0.25],
+            [0, 0.8],
+          ],
+          0.14,
+        )
+        line(
+          [
+            [0, -0.25],
+            [0, -0.82],
+          ],
+          0.14,
+        )
       })
     })
   }
@@ -389,6 +419,7 @@ export function drawGame(g, state, dt, touch) {
     dot(x, y, 0.35 + age * 1.6, 'rgba(255,250,235,' + (1 - age) * 0.4 + ')', ink, 0)
   }
   c.restore()
+  if (g.capture) return
   if (!race) {
     const [px, py] = project(p.x, p.y)
     for (let e of courses) {
@@ -407,7 +438,7 @@ export function drawGame(g, state, dt, touch) {
     let a = Math.atan2(y - py, x - px),
       l = Math.min(Math.hypot(y - py, x - px), Math.min(w, h) * 0.207)
     pointer(px + Math.cos(a) * l, py + Math.sin(a) * l, a, 15, color(race.e))
-    if (race.shadow) {
+    if (race.shadow && !g.capture) {
       let [u, v] = project(race.shadow.x, race.shadow.y)
       label('BEST', u, v - 35, 16, '#2557ab', 'Block', 3)
     }

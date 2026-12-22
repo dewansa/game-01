@@ -42,6 +42,9 @@ export function session(state, save, onResult) {
     g.smoke = []
     g.flash = 0
     g.k = {}
+    g.clean = g.slide = g.bonusDelay = 0
+    g.fast = false
+    g.passes = new Set()
     resetCamera()
   }
   function begin(e) {
@@ -66,6 +69,7 @@ export function session(state, save, onResult) {
       ai: ai ? e.at(0, 2) : null,
       rival: 0,
     }
+    g.traffic = ai ? trafficAt(0, true) : []
     if (ai) {
       // Weight tight sections more heavily to meet the author's approximate finish time.
       let weighted = e.length
@@ -104,6 +108,39 @@ export function session(state, save, onResult) {
     g.ended = true
     onResult({ e, score, reward, won, record, old })
   }
+  function drivingAwards(p) {
+    g.bonusDelay -= dt
+    if (p.hit || !p.road || p.back) {
+      g.clean = g.slide = 0
+      g.passes.clear()
+      return
+    }
+    function award(title, amount) {
+      state.cr += amount
+      flash(title + '  +' + amount + ' CR')
+      g.bonusDelay = 1.5
+      save()
+    }
+    g.clean += p.speed * dt
+    g.slide = p.speed > 7 && p.slip > 0.18 && p.slip < 1.35 ? g.slide + dt : 0
+    if (p.speed < 22) g.fast = false
+    for (const v of g.traffic) {
+      const d = distance(p, v)
+      if (p.speed > 12 && d < 5.2) g.passes.add(v.key)
+      if (d > 7 && g.passes.delete(v.key) && g.bonusDelay <= 0) award('Close call', 100)
+    }
+    if (g.bonusDelay > 0) return
+    if (!g.fast && p.speed >= 30) {
+      g.fast = true
+      award('Top speed', 150)
+    } else if (g.slide > 0.45) {
+      g.slide = 0
+      award('Drift', 75)
+    } else if (g.clean >= 200) {
+      g.clean -= 200
+      award('Clean driving', 125)
+    }
+  }
   function step() {
     const { p, k, race: r } = g
     g.flash -= dt
@@ -119,8 +156,9 @@ export function session(state, save, onResult) {
     }
     const gear = p.gear,
       hit = p.hit
-    if (!r && Math.floor(g.time * 40) !== Math.floor((g.time - dt) * 40)) g.traffic = trafficAt(g.time)
-    drive(p, k, dt, r ? [] : g.traffic, state.manual)
+    if ((!r || r.ai) && Math.floor(g.time * 40) !== Math.floor((g.time - dt) * 40))
+      g.traffic = r ? trafficAt(r.elapsed, true) : trafficAt(g.time)
+    drive(p, k, dt, g.traffic, state.manual)
     if (gear !== p.gear) note(100, 0.13, 0, 40)
     if (p.hit > hit) note(132, 0.28, 0, 31, 'sawtooth', 0.23)
     if (p.skid > 0.14 && g.time - (g.markTime || 0) > 0.027) {
@@ -132,6 +170,7 @@ export function session(state, save, onResult) {
     while (g.marks.length && (g.marks.length > 155 || g.marks[0][3] < g.time - 9)) g.marks.shift()
     while (g.smoke.length && g.smoke[0][2] < g.time - 1) g.smoke.shift()
     if (!r) {
+      drivingAwards(p)
       g.odometer += p.speed * dt
       if (g.odometer >= 500) {
         g.odometer -= 500
@@ -145,7 +184,7 @@ export function session(state, save, onResult) {
         if (!state.found.includes(i) && distance(p, { x, y }) < 3.25) {
           state.found.push(i)
           state.cr += 2500
-          flash('Star ' + state.found.length + '/' + level.secrets.length + '  +2,500 CR')
+          flash('Road expansion ' + state.found.length + '/' + level.secrets.length + '  +2,500 CR')
           chime()
           save()
         }
@@ -232,7 +271,7 @@ export function session(state, save, onResult) {
     }
     if (g.ended) return
     drawGame(g, state, elapsed, touch)
-    engine(g.p, g.k.gas)
+    engine(g.p, g.k.gas, g.traffic)
   }
   function stop() {
     last = 0
